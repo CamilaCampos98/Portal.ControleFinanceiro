@@ -56,6 +56,11 @@ using var cache = new MemoryCache(new MemoryCacheOptions());
 var service = new PluggyCardService(http, configuration, cache);
 var transactions = await service.ReadInfiniteTransactionsAsync(CancellationToken.None);
 Equal(3, transactions.Count, "estorno e compra original não entram na conferência");
+using var updatedAccountHttp = new HttpClient(new PluggyHandler(itauAccountNumber: "8930"));
+using var updatedAccountCache = new MemoryCache(new MemoryCacheOptions());
+var updatedAccountService = new PluggyCardService(updatedAccountHttp, configuration, updatedAccountCache);
+Equal(3, (await updatedAccountService.ReadInfiniteTransactionsAsync(CancellationToken.None)).Count,
+    "Itaú Infinite continua acessível quando a Pluggy troca o final da conta de 5808 para 8930");
 Equal("Camila", transactions.Single(item => item.Id == "parcela").Person,
     "leitura da Pluggy usa o cartão corrigido");
 Equal("Diego", transactions.Single(item => item.Id == "outra").Person,
@@ -203,7 +208,12 @@ sealed class ConferenciaHandler : HttpMessageHandler
 sealed class PluggyHandler : HttpMessageHandler
 {
     private readonly bool _omitForecast;
-    public PluggyHandler(bool omitForecast = false) => _omitForecast = omitForecast;
+    private readonly string _itauAccountNumber;
+    public PluggyHandler(bool omitForecast = false, string itauAccountNumber = "5808")
+    {
+        _omitForecast = omitForecast;
+        _itauAccountNumber = itauAccountNumber;
+    }
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -217,7 +227,7 @@ sealed class PluggyHandler : HttpMessageHandler
             "/accounts" when request.RequestUri.Query.Contains("test-bradesco-diego", StringComparison.Ordinal) =>
                 new { results = new[] { new { id = "bradesco-diego", number = "7937",
                     name = "VISA SIGNATURE", type = "CREDIT", subtype = "CREDIT_CARD" } } },
-            "/accounts" => new { results = new[] { new { id = "account", number = "5808",
+            "/accounts" => new { results = new[] { new { id = "account", number = _itauAccountNumber,
                 name = "LATAM PASS INFINITE", type = "CREDIT", subtype = "CREDIT_CARD" } } },
             "/bills" => new { results = Array.Empty<object>(), totalPages = 0 },
             "/v2/transactions" when request.RequestUri.Query.Contains("bradesco-camila", StringComparison.Ordinal) =>

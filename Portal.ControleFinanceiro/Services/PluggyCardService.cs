@@ -46,20 +46,17 @@ public sealed class PluggyCardService
         var creditAccounts = accounts.RootElement.GetProperty("results").EnumerateArray()
             .Where(account => ReadString(account, "type") == "CREDIT" && ReadString(account, "subtype") == "CREDIT_CARD")
             .ToList();
-        var expectedFinal = source switch
+        var selectedAccounts = creditAccounts.Where(account => source switch
         {
-            PluggyCardSource.Itau => "5808",
-            PluggyCardSource.BradescoCamila => "6311",
-            PluggyCardSource.BradescoDiego => "7937",
+            PluggyCardSource.Itau =>
+                ReadString(account, "name").Contains("LATAM", StringComparison.OrdinalIgnoreCase) &&
+                ReadString(account, "name").Contains("INFINITE", StringComparison.OrdinalIgnoreCase),
+            PluggyCardSource.BradescoCamila => ReadString(account, "number").EndsWith("6311", StringComparison.Ordinal),
+            PluggyCardSource.BradescoDiego => ReadString(account, "number").EndsWith("7937", StringComparison.Ordinal),
             _ => throw new ArgumentOutOfRangeException(nameof(source))
-        };
-        var selectedAccounts = creditAccounts.Where(account =>
-                ReadString(account, "number").EndsWith(expectedFinal, StringComparison.Ordinal) &&
-                (source != PluggyCardSource.Itau ||
-                 ReadString(account, "name").Contains("INFINITE", StringComparison.OrdinalIgnoreCase)))
-            .ToList();
+        }).ToList();
         if (selectedAccounts.Count != 1)
-            throw new InvalidOperationException($"Não foi possível identificar com segurança o cartão final {expectedFinal} na Pluggy.");
+            throw new InvalidOperationException("Não foi possível identificar com segurança o cartão selecionado na Pluggy.");
 
         var accountId = ReadString(selectedAccounts[0], "id");
         var billMonths = await ReadBillMonthsAsync(accountId, key, cancellationToken);
