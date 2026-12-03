@@ -152,6 +152,14 @@ Equal(true, mixedSelection.Erro?.Contains("Já lançadas: 1", StringComparison.O
     "seleção mista deve indicar quantas compras já constam na planilha");
 Equal(true, mixedSelection.Erro?.Contains("Nenhuma nova compra", StringComparison.Ordinal) == true,
     "seleção mista deve deixar claro que o bloqueio vale apenas para esta tentativa");
+var conflictPage = new ImportarPluggyModel(service, configuration,
+    new ApiClientFactory(new ConferenciaHandler(allExisting: false, registrationStatus: HttpStatusCode.Conflict)))
+{ Pessoa = "Camila", Cartao = "itau", Selecionados = ["food"] };
+await conflictPage.OnPostAsync(CancellationToken.None);
+Equal(true, conflictPage.AlertaImportacao?.Contains("possível duplicata", StringComparison.Ordinal) == true,
+    "conflito na gravação deve explicar por que a compra continua na lista");
+Equal<string?>(null, conflictPage.Aviso,
+    "nenhuma compra importada não deve gerar aviso de sucesso");
 Console.WriteLine("Conferência da Pluggy passou.");
 
 sealed class ApiClientFactory : IHttpClientFactory
@@ -165,10 +173,13 @@ sealed class ConferenciaHandler : HttpMessageHandler
 {
     private readonly bool _allExisting;
     private readonly bool _providePeriod;
-    public ConferenciaHandler(bool allExisting, bool providePeriod = true)
+    private readonly HttpStatusCode _registrationStatus;
+    public ConferenciaHandler(bool allExisting, bool providePeriod = true,
+        HttpStatusCode registrationStatus = HttpStatusCode.OK)
     {
         _allExisting = allExisting;
         _providePeriod = providePeriod;
+        _registrationStatus = registrationStatus;
     }
     public List<string> LastCards { get; private set; } = new();
 
@@ -177,11 +188,14 @@ sealed class ConferenciaHandler : HttpMessageHandler
     {
         if (!_providePeriod && request.RequestUri!.AbsolutePath == "/Compra/PeriodoFatura")
             return new HttpResponseMessage(HttpStatusCode.NotFound);
+        if (request.RequestUri!.AbsolutePath == "/Compra/RegistrarCompra")
+            return new HttpResponseMessage(_registrationStatus);
         object body = request.RequestUri!.AbsolutePath switch
         {
             "/Compra/PeriodoFatura" => new { Inicio = BrazilToday().AddDays(-1),
                 Fim = BrazilToday().AddDays(1) },
             "/Compra/ImportacaoPluggyDisponivel" => new { },
+            "/Compra/GetCartoes" => new[] { "Itau Titular", "Itau Adicional", "Bradesco Titular" },
             "/Compra/ConferirImportacaoPluggy" => BuildConferencia((await request.Content!
                 .ReadFromJsonAsync<List<ParcelaId>>(cancellationToken: cancellationToken))!),
             _ => throw new Exception($"Rota inesperada: {request.RequestUri.AbsolutePath}")

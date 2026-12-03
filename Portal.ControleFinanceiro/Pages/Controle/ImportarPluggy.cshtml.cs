@@ -34,6 +34,7 @@ public sealed class ImportarPluggyModel : PageModel
     [BindProperty] public List<string> Selecionados { get; set; } = new();
     [BindProperty] public CorrecaoInput Correcao { get; set; } = new();
     [TempData] public string? Aviso { get; set; }
+    [TempData] public string? AlertaImportacao { get; set; }
     public string? Erro { get; private set; }
     public bool SelecaoValida => TrySelection(out _, out _);
     public bool Configurado => TrySelection(out var source, out _) && _pluggy.IsConfiguredFor(source);
@@ -176,6 +177,12 @@ public sealed class ImportarPluggyModel : PageModel
             var imported = 0;
             var skipped = 0;
             var failed = 0;
+            var rejeitadas = new List<string>();
+            var comprasAmbiguas = available.Values.GroupBy(item => (
+                    item.InstallmentDate.Date, item.Amount, item.Person,
+                    item.InstallmentNumber, item.TotalInstallments))
+                .Where(group => group.Count() > 1)
+                .SelectMany(group => group.Select(item => item.Id)).ToHashSet();
 
             foreach (var id in Selecionados.Distinct())
             {
@@ -198,15 +205,30 @@ public sealed class ImportarPluggyModel : PageModel
                     Fonte = FonteFixa,
                     Cartao = card,
                     ImportacaoPluggy = true,
+                    ExigirDescricaoNaConferencia = comprasAmbiguas.Contains(transaction.Id),
                     DataCompraOriginal = transaction.PurchaseDate
                 };
                 using var response = await api.PostAsJsonAsync($"{apiUrl}Compra/RegistrarCompra", purchase, cancellationToken);
-                if (response.StatusCode == System.Net.HttpStatusCode.Conflict) { skipped++; continue; }
-                if (!response.IsSuccessStatusCode) { failed++; continue; }
+                if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+                {
+                    skipped++;
+                    rejeitadas.Add($"{transaction.Description}: possível duplicata; confira a planilha antes de tentar novamente.");
+                    continue;
+                }
+                if (!response.IsSuccessStatusCode)
+                {
+                    failed++;
+                    rejeitadas.Add($"{transaction.Description}: a API recusou o lançamento (HTTP {(int)response.StatusCode}).");
+                    continue;
+                }
                 imported++;
             }
 
-            Aviso = $"Importadas: {imported}. Ignoradas (já existentes ou sem dados completos): {skipped}. Falhas: {failed}.";
+            var resumo = $"Importadas: {imported}. Ignoradas: {skipped}. Falhas: {failed}.";
+            if (imported > 0) Aviso = resumo;
+            if (imported == 0 || rejeitadas.Count > 0)
+                AlertaImportacao = string.Join(" ", new[] { imported == 0 ? resumo : "Compras não importadas:" }
+                    .Concat(rejeitadas));
             return RedirectToPage(new { pessoa = selectedPerson, cartao = CartaoSelecionado });
         }
         catch (Exception)

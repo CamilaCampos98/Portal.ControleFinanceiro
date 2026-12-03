@@ -13,6 +13,7 @@
     </div>
 
     @if (!string.IsNullOrWhiteSpace(Model.Aviso)) { <div class="alert alert-success" role="status">@Model.Aviso</div> }
+    @if (!string.IsNullOrWhiteSpace(Model.AlertaImportacao)) { <div class="alert alert-warning" role="alert">@Model.AlertaImportacao</div> }
     @if (!string.IsNullOrWhiteSpace(Model.Erro)) { <div class="alert alert-danger" role="alert">@Model.Erro</div> }
     <form method="get" class="card card-body mb-4" data-loading-message="Buscando a fatura aberta...">
         <div class="row g-3 align-items-end">
@@ -68,7 +69,7 @@
                     {
                         <p class="text-warning small">Mês calculado pelo fechamento cadastrado na planilha, pois a Pluggy não informou a fatura prevista. Confira os lançamentos antes de importar.</p>
                     }
-                    <p class="text-muted small mb-0">@Model.CartoesInformados Fonte fixa: Salário. A data de cada parcela segue a data da compra original; o fechamento do cartão determina a fatura. Sem data original, convertemos a data UTC da Pluggy para Brasília. Compras parceladas terão as restantes projetadas. Compras sem um desses finais não podem ser importadas. A conferência exata usa data, valor, pessoa e cartão; quando há um dia de diferença, só reconhece um lançamento único com mesmo valor, pessoa, cartão, parcela e estabelecimento. Em caso de dúvida, a data da planilha prevalece.</p>
+                    <p class="text-muted small mb-0">@Model.CartoesInformados Fonte fixa: Salário. A data de cada parcela segue a data da compra original; o fechamento do cartão determina a fatura. Sem data original, convertemos a data UTC da Pluggy para Brasília. Compras parceladas terão as restantes projetadas. Compras sem um desses finais não podem ser importadas. A conferência usa data, valor, pessoa e cartão; se duas compras tiverem os mesmos dados financeiros, o estabelecimento serve para distingui-las. Em caso de dúvida, a data da planilha prevalece.</p>
                     @if (Model.ConferenciaDisponivel)
                     {
                         <div class="d-flex flex-wrap gap-2 mt-3" role="status">

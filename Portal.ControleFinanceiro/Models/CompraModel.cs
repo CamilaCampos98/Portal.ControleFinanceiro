@@ -10,6 +10,7 @@
         public decimal ValorTotal { get; set; }
         public string? MesAno { get; set; }
         public bool ImportacaoPluggy { get; set; }
+        public bool ExigirDescricaoNaConferencia { get; set; }
         public DateTime? DataCompraOriginal { get; set; }
         public DateTime Data { get; set; }
         public string Pessoa { get; set; } = string.Empty;  // ✅ Novo
