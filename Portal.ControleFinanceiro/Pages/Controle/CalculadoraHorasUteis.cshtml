@@ -34,6 +34,23 @@
                     <span asp-validation-for="Input.HorasPorDia" class="text-danger small"></span>
                 </div>
             </div>
+            <div class="workdays-section-heading mt-3">
+                <span class="workdays-section-icon" aria-hidden="true"><i class="bi bi-calendar-plus"></i></span>
+                <div><h2>Exceção neste período</h2><p>Opcional: marque uma folga extra com 0 h ou um expediente reduzido.</p></div>
+            </div>
+            <div class="workdays-form-grid">
+                <div>
+                    <label class="form-label" asp-for="Input.DataExcepcional">Data excepcional</label>
+                    <input asp-for="Input.DataExcepcional" class="form-control" type="date" />
+                    <span asp-validation-for="Input.DataExcepcional" class="text-danger small"></span>
+                </div>
+                <div>
+                    <label class="form-label" asp-for="Input.HorasExcepcionais">Horas trabalhadas na data</label>
+                    <input asp-for="Input.HorasExcepcionais" class="form-control" type="number" min="0" max="24" step="1" placeholder="0 = folga" />
+                    <span asp-validation-for="Input.HorasExcepcionais" class="text-danger small"></span>
+                </div>
+            </div>
+            <small class="text-muted">24/12/2026 já está configurado automaticamente com 5 h, apenas neste ano. Uma exceção informada acima vale somente para este cálculo.</small>
             <div class="period-preview" id="workdaysPeriodPreview" role="status" aria-live="polite"><i class="bi bi-calendar-range" aria-hidden="true"></i><span>Selecione o mês para conferir o período da folha.</span></div>
             <div asp-validation-summary="ModelOnly" class="text-danger mt-3"></div>
             <div class="workdays-actions">
@@ -70,7 +87,7 @@
                 <div class="metric-card metric-good">
                     <small>Dias úteis</small>
                     <strong>@Model.Resultado.DiasUteis</strong>
-                    <span>@Model.Resultado.HorasPorDia h por dia</span>
+                    <span>@Model.Resultado.HorasPorDia h por dia, salvo exceções</span>
                 </div>
                 <div class="metric-card">
                     <small>Total de horas</small>
@@ -83,11 +100,27 @@
                     <span>@Model.Resultado.DiasFimSemana em fins de semana</span>
                 </div>
                 <div class="metric-card metric-warn">
-                    <small>Feriados</small>
-                    <strong>@Model.Resultado.Feriados.Count</strong>
-                    <span>@Model.Resultado.FeriadosEmDiasUteis em dias de semana</span>
+                    <small>Feriados e folgas</small>
+                    <strong>@(Model.Resultado.Feriados.Count + Model.Resultado.JornadasExcepcionais.Count(e => e.Horas == 0))</strong>
+                    <span>@(Model.Resultado.FeriadosEmDiasUteis + Model.Resultado.JornadasExcepcionais.Count(e => e.Horas == 0)) em dias de semana</span>
                 </div>
             </div>
+
+            @if (Model.Resultado.JornadasExcepcionais.Count > 0)
+            {
+                <div class="workdays-holidays">
+                    <div class="fixed-table-header"><div><h4><i class="bi bi-clock-history"></i> Jornadas excepcionais</h4><p>Estas datas entram com as horas indicadas, em vez da jornada padrão.</p></div></div>
+                    <div class="holiday-list">
+                        @foreach (var excecao in Model.Resultado.JornadasExcepcionais)
+                        {
+                            <div class="holiday-item">
+                                <div class="holiday-date"><strong>@excecao.Data.ToString("dd")</strong><span>@excecao.Data.ToString("MMM")</span></div>
+                                <div><strong>@(excecao.Horas == 0 ? "Folga excepcional" : $"Expediente de {excecao.Horas} h")</strong><span>@excecao.Data.ToString("dddd, dd/MM/yyyy")</span></div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
 
             <div class="workdays-holidays">
                 <div class="fixed-table-header">

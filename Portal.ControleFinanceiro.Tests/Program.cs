@@ -13,6 +13,27 @@ static void Equal<T>(T expected, T actual, string description)
         throw new Exception($"{description}: esperado {expected}; obtido {actual}.");
 }
 
+var inicioFolha = new DateTime(2026, 11, 26);
+var fimFolha = new DateTime(2026, 12, 25);
+var natal = new List<CalculadoraHorasUteisModel.FeriadoInfo>
+{
+    new() { Data = fimFolha, Nome = "Natal" }
+};
+var folhaDezembro = CalculadoraHorasUteisModel.MontarResultado(inicioFolha, fimFolha, 8, natal);
+Equal(21, folhaDezembro.DiasUteis, "24/12 continua sendo dia útil com jornada reduzida");
+Equal(165, folhaDezembro.TotalHorasUteis, "24/12/2026 conta apenas cinco horas");
+Equal(5, folhaDezembro.JornadasExcepcionais.Single().Horas, "exceção de Natal aparece no resultado");
+var comFolgaExtra = CalculadoraHorasUteisModel.MontarResultado(inicioFolha, fimFolha, 8,
+    natal, new DateTime(2026, 12, 23), 0);
+Equal(20, comFolgaExtra.DiasUteis, "feriado excepcional retira um dia útil");
+Equal(157, comFolgaExtra.TotalHorasUteis, "feriado excepcional retira oito horas");
+var comJornadaCustomizada = CalculadoraHorasUteisModel.MontarResultado(inicioFolha, fimFolha, 8,
+    natal, new DateTime(2026, 12, 24), 4);
+Equal(164, comJornadaCustomizada.TotalHorasUteis, "exceção informada prevalece sobre jornada pré-configurada");
+var folhaOutroAno = CalculadoraHorasUteisModel.MontarResultado(
+    new DateTime(2027, 11, 26), new DateTime(2027, 12, 25), 8, []);
+Equal(0, folhaOutroAno.JornadasExcepcionais.Count, "exceção de 24/12 vale somente em 2026");
+
 var reversed = new PluggyCardTransaction("original", new DateTime(2026, 11, 2),
     "SAM S TAMBORE LJ 4932BARUERIBR", 169.58m, "8930", 1, 1, "2026-11", null);
 Equal<PluggyCardTransaction?>(null, PluggyTransactionCorrection.Apply(reversed),

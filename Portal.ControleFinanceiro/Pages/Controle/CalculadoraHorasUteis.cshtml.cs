@@ -35,7 +35,20 @@ public class CalculadoraHorasUteisModel : PageModel
             return Page();
         }
 
-        Resultado = await CalcularPeriodoAsync(mesReferencia, Input.HorasPorDia);
+        var inicio = new DateTime(mesReferencia.Year, mesReferencia.Month, 26);
+        var fim = inicio.AddMonths(1).AddDays(-1);
+        if (Input.DataExcepcional.HasValue != Input.HorasExcepcionais.HasValue)
+            ModelState.AddModelError("", "Informe a data e as horas da exceção (0 para folga integral).");
+        else if (Input.DataExcepcional is { } data &&
+                 (data.Date < inicio || data.Date > fim ||
+                  data.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday))
+            ModelState.AddModelError("", "A exceção deve ser um dia de semana dentro do período da folha.");
+
+        if (!ModelState.IsValid)
+            return Page();
+
+        Resultado = await CalcularPeriodoAsync(mesReferencia, Input.HorasPorDia,
+            Input.DataExcepcional, Input.HorasExcepcionais);
 
         return Page();
     }
@@ -56,22 +69,48 @@ public class CalculadoraHorasUteisModel : PageModel
         });
     }
 
-    private async Task<ResultadoCalculo> CalcularPeriodoAsync(DateTime mesReferencia, int horasPorDia)
+    private async Task<ResultadoCalculo> CalcularPeriodoAsync(DateTime mesReferencia, int horasPorDia,
+        DateTime? dataExcepcional = null, int? horasExcepcionais = null)
     {
         var dataInicio = new DateTime(mesReferencia.Year, mesReferencia.Month, 26);
         var dataFim = new DateTime(mesReferencia.Year, mesReferencia.Month, 25).AddMonths(1);
         var feriados = await ObterFeriadosAsync(dataInicio, dataFim);
 
+        return MontarResultado(dataInicio, dataFim, horasPorDia, feriados,
+            dataExcepcional, horasExcepcionais);
+    }
+
+    public static ResultadoCalculo MontarResultado(DateTime dataInicio, DateTime dataFim,
+        int horasPorDia, List<FeriadoInfo> feriados, DateTime? dataExcepcional = null,
+        int? horasExcepcionais = null)
+    {
+        var excecoes = new Dictionary<DateTime, int>();
+        var natal2026 = new DateTime(2026, 12, 24);
+        if (natal2026 >= dataInicio && natal2026 <= dataFim)
+            excecoes[natal2026] = 5;
+        if (dataExcepcional.HasValue && horasExcepcionais.HasValue &&
+            dataExcepcional.Value.Date >= dataInicio && dataExcepcional.Value.Date <= dataFim)
+            excecoes[dataExcepcional.Value.Date] = horasExcepcionais.Value;
+
+        var feriadosNoPeriodo = feriados
+            .Where(f => f.Data >= dataInicio && f.Data <= dataFim)
+            .GroupBy(f => f.Data.Date).Select(g => g.First()).ToList();
+        var datasFeriados = feriadosNoPeriodo.Select(f => f.Data.Date).ToHashSet();
         var diasTotais = (dataFim - dataInicio).Days + 1;
         var diasDoPeriodo = Enumerable.Range(0, diasTotais)
             .Select(i => dataInicio.AddDays(i))
             .ToList();
-        var diasUteis = Enumerable.Range(0, diasTotais)
-            .Select(i => dataInicio.AddDays(i))
-            .Where(d =>
-                d.DayOfWeek != DayOfWeek.Saturday &&
-                d.DayOfWeek != DayOfWeek.Sunday &&
-                !feriados.Any(f => f.Data == d.Date))
+        var diasUteis = diasDoPeriodo
+            .Where(d => d.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday &&
+                        !datasFeriados.Contains(d.Date) &&
+                        (!excecoes.TryGetValue(d.Date, out var horas) || horas > 0))
+            .ToList();
+        var horasTotais = diasUteis.Sum(d => excecoes.GetValueOrDefault(d.Date, horasPorDia));
+        var jornadasExcepcionais = excecoes
+            .Where(e => e.Key.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday &&
+                        !datasFeriados.Contains(e.Key))
+            .OrderBy(e => e.Key)
+            .Select(e => new JornadaExcepcional { Data = e.Key, Horas = e.Value })
             .ToList();
 
         return new ResultadoCalculo
@@ -80,16 +119,13 @@ public class CalculadoraHorasUteisModel : PageModel
             DiasTotais = diasTotais,
             DiasUteis = diasUteis.Count,
             HorasPorDia = horasPorDia,
-            TotalHorasUteis = diasUteis.Count * horasPorDia,
+            TotalHorasUteis = horasTotais,
             DiasNaoUteis = diasTotais - diasUteis.Count,
             DiasFimSemana = diasDoPeriodo.Count(d => d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday),
-            FeriadosEmDiasUteis = feriados.Count(f =>
-                f.Data >= dataInicio && f.Data <= dataFim &&
+            FeriadosEmDiasUteis = feriadosNoPeriodo.Count(f =>
                 f.Data.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday),
-            Feriados = feriados
-                        .Where(d => d.Data >= dataInicio && d.Data <= dataFim)
-                        .OrderBy(d => d.Data)
-                        .ToList()
+            Feriados = feriadosNoPeriodo.OrderBy(f => f.Data).ToList(),
+            JornadasExcepcionais = jornadasExcepcionais
         };
 
     }
@@ -206,6 +242,12 @@ public class CalculadoraHorasUteisModel : PageModel
         [Required]
         [Range(1, 24)]
         public int HorasPorDia { get; set; }
+
+        [DataType(DataType.Date)]
+        public DateTime? DataExcepcional { get; set; }
+
+        [Range(0, 24)]
+        public int? HorasExcepcionais { get; set; }
     }
 
     public class ResultadoCalculo
@@ -219,6 +261,13 @@ public class CalculadoraHorasUteisModel : PageModel
         public int HorasPorDia { get; set; }
         public int TotalHorasUteis { get; set; }
         public List<FeriadoInfo> Feriados { get; set; } = new();
+        public List<JornadaExcepcional> JornadasExcepcionais { get; set; } = new();
+    }
+
+    public class JornadaExcepcional
+    {
+        public DateTime Data { get; set; }
+        public int Horas { get; set; }
     }
 
     public class FeriadoInfo
