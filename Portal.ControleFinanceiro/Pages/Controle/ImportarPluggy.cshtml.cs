@@ -289,6 +289,19 @@ public sealed class ImportarPluggyModel : PageModel
                 return Page();
             }
 
+            if (Correcao.Data.Value.Date == candidato.Data.Date && valor == candidato.Valor &&
+                string.Equals(Correcao.Compra.Trim(), candidato.Descricao, StringComparison.Ordinal) &&
+                string.Equals(Correcao.Pessoa.Trim(), candidato.Pessoa, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Correcao.Cartao.Trim(), candidato.Cartao, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Correcao.FormaPgto.Trim(), candidato.FormaPgto, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Correcao.Fonte.Trim(), candidato.Fonte, StringComparison.OrdinalIgnoreCase))
+            {
+                var cultura = CultureInfo.GetCultureInfo("pt-BR");
+                Erro = $"Nenhum campo foi alterado na linha {candidato.Linha}. A planilha continua com {candidato.Valor.ToString("C", cultura)} e a Pluggy informa {compra.Amount.ToString("C", cultura)}. Confira a fatura e mude o valor ou outro campo divergente antes de salvar.";
+                await CarregarAsync(cancellationToken);
+                return Page();
+            }
+
             var request = new
             {
                 candidato.Linha, candidato.IdLancamento, DataOriginal = candidato.Data,
