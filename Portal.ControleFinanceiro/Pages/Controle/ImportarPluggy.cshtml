@@ -1,6 +1,7 @@
 @page
 @model Portal.ControleFinanceiro.Pages.Controle.ImportarPluggyModel
 @using System.Globalization
+@using Portal.ControleFinanceiro.Models
 @{
     ViewData["Title"] = Model.Titulo;
     Layout = "_HomeLayout";
@@ -73,20 +74,30 @@
                     @if (Model.ConferenciaDisponivel)
                     {
                         <div class="d-flex flex-wrap gap-2 mt-3" role="status">
-                            <span class="badge bg-warning text-dark">Revisar: @Model.Conferencia.Values.Count(item => item.Status is "Revisar" or "CartaoDivergente")</span>
+                            <span class="badge bg-warning text-dark">Revisar: @Model.ComprasVisiveis.Count(compra => Model.Conferencia.TryGetValue(compra.Id, out var item) && item.Status is "Revisar" or "CartaoDivergente")</span>
                             <span class="badge bg-success">Sem correspondente: @Model.Conferencia.Values.Count(item => item.Status == "NaoEncontrada")</span>
                         </div>
                         <p class="text-muted small mt-2 mb-0">Parcelas de uma compra já lançada são conferidas como série: se todas estiverem na planilha, não aparecem aqui. “Revisar” indica série incompleta, correspondência ambígua ou cartão divergente. Só compras sem correspondente podem ser selecionadas.</p>
+                        @if (Model.AjustesMaiores.Count > 0)
+                        {
+                            <form method="post" asp-page-handler="AjustarMaiores" class="mt-3" data-loading-message="Ajustando valores maiores na planilha...">
+                                <input type="hidden" name="Pessoa" value="@Model.PessoaSelecionada" />
+                                <input type="hidden" name="Cartao" value="@Model.CartaoSelecionado" />
+                                <button class="btn btn-outline-success" type="submit">Ajustar @Model.AjustesMaiores.Count valor(es) maior(es)</button>
+                                <span class="small text-muted ms-2">Só correspondências únicas; valores menores são ignorados. Séries parceladas são ajustadas juntas.</span>
+                            </form>
+                        }
                     }
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
-                        <thead><tr><th scope="col">Importar</th><th scope="col">Data da parcela</th><th scope="col">Compra</th><th scope="col">Final do cartão</th><th scope="col">Pessoa</th><th scope="col" class="text-end">Parcela</th><th scope="col" class="text-end">Valor</th><th scope="col">Conferência</th></tr></thead>
+                        <thead><tr><th scope="col">Importar</th><th scope="col">Data da parcela</th><th scope="col">Compra</th><th scope="col">Final do cartão</th><th scope="col">Pessoa</th><th scope="col" class="text-end">Parcela</th><th scope="col" class="text-end">Valor</th><th scope="col">Categoria</th><th scope="col">Conferência</th></tr></thead>
                         <tbody>
                         @foreach (var compra in Model.ComprasVisiveis)
                         {
                             Model.Conferencia.TryGetValue(compra.Id, out var resultado);
                             var status = resultado?.Status ?? "Indisponivel";
+                            var categoriaSugerida = PurchaseCategories.Options.Contains(resultado?.CategoriaSugerida ?? "") ? resultado!.CategoriaSugerida : "Outros";
                             <tr>
                                 <td><input class="form-check-input" type="checkbox" name="Selecionados" value="@compra.Id" form="importarComprasPluggy" aria-label="Importar @compra.Description" disabled="@(status != "NaoEncontrada")" /></td>
                                 <td class="text-nowrap">
@@ -119,6 +130,12 @@
                                 <td>@(compra.Person == "" ? "Não identificada" : compra.Person)</td>
                                 <td class="text-end text-nowrap">@compra.InstallmentNumber/@compra.TotalInstallments</td>
                                 <td class="text-end text-nowrap fw-bold">@compra.Amount.ToString("C", br)</td>
+                                <td><select class="form-select form-select-sm" name="Categorias[@compra.Id]" form="importarComprasPluggy" aria-label="Categoria de @compra.Description">
+                                    @foreach (var categoria in PurchaseCategories.Options)
+                                    {
+                                        <option value="@categoria" selected="@(categoria == categoriaSugerida)">@categoria</option>
+                                    }
+                                </select></td>
                                 <td>
                                     @if (status == "NaoEncontrada") { <span class="badge bg-success">Sem correspondente</span> }
                                     else if (status is "Revisar" or "CartaoDivergente")
@@ -139,7 +156,7 @@
                                 var editaveis = candidatos.Where(item => !string.IsNullOrWhiteSpace(item.IdLancamento)).ToList();
                                 if (editaveis.Count > 0)
                                 {
-                                    <tr><td colspan="8" class="bg-light">
+                                    <tr><td colspan="9" class="bg-light">
                                         <details>
                                             <summary class="fw-bold text-success" style="cursor:pointer">Corrigir lançamento na planilha (@editaveis.Count opção(ões))</summary>
                                             <p class="small text-muted mt-2 mb-3">Escolha a linha certa e altere apenas os campos necessários. Em compras parceladas, a correção será aplicada a todas as parcelas do mesmo ID; a quantidade de parcelas não muda.</p>
@@ -159,6 +176,12 @@
                                                         <div class="col-md-3"><label class="form-label">Cartão<input class="form-control" name="Correcao.Cartao" value="@candidato.Cartao" required /></label><small class="text-muted">Esperado: @Model.CartoesInformados</small></div>
                                                         <div class="col-md-3"><label class="form-label">Forma de pagamento<input class="form-control" name="Correcao.FormaPgto" value="@candidato.FormaPgto" required /></label></div>
                                                         <div class="col-md-3"><label class="form-label">Fonte<input class="form-control" name="Correcao.Fonte" value="@candidato.Fonte" required /></label></div>
+                                                        <div class="col-md-3"><label class="form-label">Categoria<select class="form-select" name="Correcao.Categoria" required>
+                                                            @foreach (var categoria in PurchaseCategories.Options)
+                                                            {
+                                                                <option value="@categoria" selected="@(categoria == (PurchaseCategories.Options.Contains(candidato.Categoria) ? candidato.Categoria : categoriaSugerida))">@categoria</option>
+                                                            }
+                                                        </select></label></div>
                                                     </div>
                                                     <p class="small text-muted mt-3 mb-2">Parcela @candidato.Parcela · fatura atual @candidato.MesAno. O mês da fatura será recalculado após salvar.</p>
                                                     <div><button class="btn btn-outline-success" type="submit">Salvar correção na planilha</button></div>

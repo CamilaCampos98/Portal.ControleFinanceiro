@@ -422,6 +422,14 @@ body.home-app-body {
     font-weight: 800;
 }
 
+.home-category-lead { margin: 0 0 1rem; line-height: 1.45; }
+.home-category-list { display: grid; gap: .8rem; }
+.home-category-row > div:first-child { display: flex; justify-content: space-between; gap: .75rem; font-size: .88rem; }
+.home-category-row strong { white-space: nowrap; }
+.home-category-track { height: .45rem; margin-top: .35rem; border-radius: 99px; background: var(--line, #dfe6e3); overflow: hidden; }
+.home-category-track span { display: block; height: 100%; border-radius: inherit; background: var(--accent, #139b79); }
+.home-category-note { margin: .9rem 0 0; color: var(--muted, #667); font-size: .76rem; line-height: 1.4; }
+
 .home-panel-heading a {
     color: var(--accent);
     font-size: 0.78rem;

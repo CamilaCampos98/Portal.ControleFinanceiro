@@ -1,5 +1,6 @@
 ﻿@page
 @model Portal.ControleFinanceiro.Pages.Controle.RegistrarCompraModel
+@using Portal.ControleFinanceiro.Models
 @{
     ViewData["Title"] = "Registrar Compra";
     Layout = "_HomeLayout";
@@ -77,6 +78,14 @@
                     <div class="col-md-6">
                         <label class="form-label">Fonte <span class="required-mark">*</span></label>
                         <input asp-for="Input.Fonte" class="form-control" placeholder="Ex.: Salário" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" asp-for="Input.Categoria">Categoria</label>
+                        <select asp-for="Input.Categoria" class="form-select">
+                            <option value="">Sugerir pela descrição</option>
+                            @foreach (var categoria in PurchaseCategories.Options) { <option value="@categoria">@categoria</option> }
+                        </select>
+                        <span asp-validation-for="Input.Categoria" class="invalid-feedback d-block"></span>
                     </div>
                 </div>
 

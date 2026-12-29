@@ -120,6 +120,28 @@
                     </div>
                 </section>
 
+                <section class="home-panel" aria-labelledby="maiorGastoTitulo">
+                    <div class="home-panel-heading"><h2 id="maiorGastoTitulo">Onde você mais gastou</h2><span>@Model.PeriodoAtual</span></div>
+                    @if (Model.GastosPorCategoria.Count > 0)
+                    {
+                        var maiorCategoria = Model.GastosPorCategoria[0];
+                        var totalCategorizado = Model.GastosPorCategoria.Sum(item => item.Valor);
+                        <p class="home-category-lead"><strong>@maiorCategoria.Categoria</strong> é o maior gasto da fatura: <strong>@maiorCategoria.Valor.ToString("C", cultura)</strong>.</p>
+                        <div class="home-category-list">
+                            @foreach (var categoria in Model.GastosPorCategoria.Take(5))
+                            {
+                                var percentual = totalCategorizado > 0 ? categoria.Valor / totalCategorizado * 100 : 0;
+                                <div class="home-category-row"><div><span>@categoria.Categoria</span><strong>@categoria.Valor.ToString("C", cultura)</strong></div><div class="home-category-track"><span style="width:@percentual.ToString("0.##", CultureInfo.InvariantCulture)%"></span></div></div>
+                            }
+                        </div>
+                        @if (Model.CategoriasEstimadas > 0)
+                        {
+                            <p class="home-category-note">@Model.CategoriasEstimadas compra(s) antiga(s) foram classificadas por estimativa da descrição. Você pode corrigir a categoria no resumo.</p>
+                        }
+                    }
+                    else { <p class="home-inline-empty">Nenhuma compra nesta fatura.</p> }
+                </section>
+
                 <section class="home-panel" aria-labelledby="comprasRecentesTitulo">
                     <div class="home-panel-heading">
                         <h2 id="comprasRecentesTitulo">Compras recentes</h2>

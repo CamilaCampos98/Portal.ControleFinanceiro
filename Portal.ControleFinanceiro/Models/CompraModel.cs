@@ -16,5 +16,6 @@
         public string Pessoa { get; set; } = string.Empty;  // ✅ Novo
         public string Fonte { get; set; } = string.Empty;   // ✅ Novo
         public string Cartao { get; set; } = string.Empty;   // ✅ Novo
+        public string Categoria { get; set; } = string.Empty;
     }
 }

@@ -29,6 +29,8 @@ namespace Portal.ControleFinanceiro.Pages
         public string? PeriodoAtual { get; set; }
         public ResumoPeriodoDTO? ResumoAtual { get; set; }
         public List<UltimaCompraDTO> ComprasRecentes { get; set; } = new();
+        public List<CategoryTotalDTO> GastosPorCategoria { get; set; } = new();
+        public int CategoriasEstimadas { get; set; }
 
         public async Task OnGetAsync()
         {
@@ -119,6 +121,19 @@ namespace Portal.ControleFinanceiro.Pages
 
             if (resumo?.Compras == null)
                 return;
+
+            var categorias = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            foreach (var compra in resumo.Compras)
+            {
+                if (!TryGetDecimal(compra, "Valor", out var valorCategoria) || valorCategoria <= 0) continue;
+                if (!TryGetString(compra, "Categoria", out var categoria) || categoria is null)
+                    categoria = "Outros";
+                categorias[categoria] = categorias.GetValueOrDefault(categoria) + valorCategoria;
+                if (TryGetString(compra, "CategoriaEstimada", out var estimada) && estimada == "True")
+                    CategoriasEstimadas++;
+            }
+            GastosPorCategoria = categorias.OrderByDescending(item => item.Value)
+                .Select(item => new CategoryTotalDTO(item.Key, item.Value)).ToList();
 
             foreach (var compra in resumo.Compras)
             {
@@ -285,6 +300,8 @@ namespace Portal.ControleFinanceiro.Pages
             public decimal Valor { get; set; }
             public long IdLan { get; set; }
         }
+
+        public sealed record CategoryTotalDTO(string Categoria, decimal Valor);
 
     }
 }

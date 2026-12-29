@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -32,6 +33,7 @@ public sealed class ImportarPluggyModel : PageModel
     [BindProperty(SupportsGet = true)] public string? Cartao { get; set; }
     [BindProperty(SupportsGet = true)] public string? Origem { get; set; }
     [BindProperty] public List<string> Selecionados { get; set; } = new();
+    [BindProperty] public Dictionary<string, string> Categorias { get; set; } = new();
     [BindProperty] public CorrecaoInput Correcao { get; set; } = new();
     [TempData] public string? Aviso { get; set; }
     [TempData] public string? AlertaImportacao { get; set; }
@@ -56,18 +58,29 @@ public sealed class ImportarPluggyModel : PageModel
             .ToString("MMMM 'de' yyyy", CultureInfo.GetCultureInfo("pt-BR"));
     public IReadOnlyList<PluggyCardTransaction> Compras { get; private set; } = Array.Empty<PluggyCardTransaction>();
     public IReadOnlyList<PluggyCardTransaction> ComprasVisiveis => Compras
-        .Where(compra => !Conferencia.TryGetValue(compra.Id, out var resultado) || resultado.Status != "Existente")
+        .Where(compra => !Conferencia.TryGetValue(compra.Id, out var resultado) ||
+            resultado.Status != "Existente" &&
+            !(CandidatoSeguro(compra, resultado) is { } item && compra.Amount < item.Valor))
         .ToList();
+    public IReadOnlyList<(PluggyCardTransaction Compra, LancamentoConferencia Candidato)> AjustesMaiores => Compras
+        .Select(compra => (Compra: compra, Candidato: Conferencia.TryGetValue(compra.Id, out var resultado)
+            ? CandidatoSeguro(compra, resultado) : null))
+        .Where(item => item.Candidato is not null && item.Compra.Amount > item.Candidato.Valor)
+        .GroupBy(item => item.Candidato!.IdLancamento)
+        .Where(grupo => grupo.Count() == 1)
+        .Select(grupo => (grupo.First().Compra, grupo.First().Candidato!)).ToList();
     public IReadOnlyDictionary<string, ResultadoConferencia> Conferencia { get; private set; } =
         new Dictionary<string, ResultadoConferencia>();
     public bool ConferenciaDisponivel { get; private set; }
 
     public sealed record LancamentoConferencia(int Linha, DateTime Data, decimal Valor, string Pessoa,
         string Cartao, string Parcela, string Descricao, string IdLancamento = "",
-        string FormaPgto = "", string Fonte = "", string MesAno = "");
+        string FormaPgto = "", string Fonte = "", string MesAno = "", string Categoria = "");
     public sealed record ResultadoConferencia(string Id, string Status,
         LancamentoConferencia? Correspondente, int QuantidadeCorrespondencias,
-        IReadOnlyList<LancamentoConferencia>? Candidatos = null);
+        IReadOnlyList<LancamentoConferencia>? Candidatos = null, string CategoriaSugerida = "");
+    public sealed record ResultadoAjusteValores(int ComprasAtualizadas, int ParcelasAtualizadas,
+        int ComprasParaRevisaoManual);
 
     public static DateTime DataEsperadaCandidato(PluggyCardTransaction compra, LancamentoConferencia candidato)
     {
@@ -75,6 +88,50 @@ public sealed class ImportarPluggyModel : PageModel
         return int.TryParse(numero, out var parcela) && parcela >= 1 && parcela <= compra.TotalInstallments
             ? compra.InstallmentDate.AddMonths(parcela - compra.InstallmentNumber)
             : compra.InstallmentDate;
+    }
+
+    private LancamentoConferencia? CandidatoSeguro(PluggyCardTransaction compra, ResultadoConferencia resultado)
+    {
+        if (resultado.Status != "Revisar" || resultado.QuantidadeCorrespondencias != 1 ||
+            resultado.Candidatos is not { Count: 1 } || compra.Person != PessoaSelecionada ||
+            !string.Equals(resultado.Candidatos[0].Cartao, CardForSelection(), StringComparison.OrdinalIgnoreCase))
+            return null;
+        var candidato = resultado.Candidatos[0];
+        if (string.IsNullOrWhiteSpace(candidato.IdLancamento) ||
+            string.IsNullOrWhiteSpace(candidato.FormaPgto) || string.IsNullOrWhiteSpace(candidato.Fonte) ||
+            !string.Equals(candidato.Pessoa, compra.Person, StringComparison.OrdinalIgnoreCase) ||
+            Math.Abs((DataEsperadaCandidato(compra, candidato).Date - candidato.Data.Date).Days) > 1 ||
+            !DescricaoRelacionada(compra.Description, candidato.Descricao))
+            return null;
+        var partes = candidato.Parcela.Split('/');
+        if (string.IsNullOrWhiteSpace(candidato.Parcela) && compra.TotalInstallments != 1)
+            return null;
+        if (partes.Length == 2 && int.TryParse(partes[1], out var total) && total != compra.TotalInstallments)
+            return null;
+        return candidato;
+    }
+
+    private string CardForSelection() => TrySelection(out var source, out var person)
+        ? CardFor(source, person) : "";
+
+    private static bool DescricaoRelacionada(string a, string b)
+    {
+        static IEnumerable<string> Termos(string texto)
+        {
+            var normalized = texto.Normalize(NormalizationForm.FormD);
+            var clean = new StringBuilder(normalized.Length);
+            foreach (var c in normalized)
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
+                clean.Append(char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ');
+            }
+            return clean.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(term => term.Length >= 5);
+        }
+        var left = Termos(a).ToList();
+        return left.Count > 0 && Termos(b).Any(term => left.Any(other =>
+            term.StartsWith(other, StringComparison.Ordinal) ||
+            other.StartsWith(term, StringComparison.Ordinal)));
     }
 
     public sealed class CorrecaoInput
@@ -88,6 +145,7 @@ public sealed class ImportarPluggyModel : PageModel
         public string Cartao { get; set; } = "";
         public string FormaPgto { get; set; } = "";
         public string Fonte { get; set; } = "";
+        public string Categoria { get; set; } = "";
     }
 
     public async Task OnGetAsync(CancellationToken cancellationToken)
@@ -208,6 +266,17 @@ public sealed class ImportarPluggyModel : PageModel
                     ExigirDescricaoNaConferencia = comprasAmbiguas.Contains(transaction.Id),
                     DataCompraOriginal = transaction.PurchaseDate
                 };
+                var category = Categorias.GetValueOrDefault(id);
+                if (string.IsNullOrWhiteSpace(category))
+                    category = conferencia[id].CategoriaSugerida;
+                if (string.IsNullOrWhiteSpace(category)) category = "Outros";
+                if (!PurchaseCategories.Options.Contains(category))
+                {
+                    failed++;
+                    rejeitadas.Add($"{transaction.Description}: escolha uma categoria válida.");
+                    continue;
+                }
+                purchase.Categoria = category;
                 using var response = await api.PostAsJsonAsync($"{apiUrl}Compra/RegistrarCompra", purchase, cancellationToken);
                 if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
                 {
@@ -246,6 +315,7 @@ public sealed class ImportarPluggyModel : PageModel
             string.IsNullOrWhiteSpace(Correcao.Compra) || !Correcao.Data.HasValue ||
             string.IsNullOrWhiteSpace(Correcao.Pessoa) || string.IsNullOrWhiteSpace(Correcao.Cartao) ||
             string.IsNullOrWhiteSpace(Correcao.FormaPgto) || string.IsNullOrWhiteSpace(Correcao.Fonte) ||
+            !PurchaseCategories.Options.Contains(Correcao.Categoria) ||
             !decimal.TryParse(Correcao.Valor, NumberStyles.Number, CultureInfo.InvariantCulture, out var valor) ||
             valor <= 0)
         {
@@ -294,7 +364,8 @@ public sealed class ImportarPluggyModel : PageModel
                 string.Equals(Correcao.Pessoa.Trim(), candidato.Pessoa, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(Correcao.Cartao.Trim(), candidato.Cartao, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(Correcao.FormaPgto.Trim(), candidato.FormaPgto, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(Correcao.Fonte.Trim(), candidato.Fonte, StringComparison.OrdinalIgnoreCase))
+                string.Equals(Correcao.Fonte.Trim(), candidato.Fonte, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Correcao.Categoria, candidato.Categoria, StringComparison.OrdinalIgnoreCase))
             {
                 var cultura = CultureInfo.GetCultureInfo("pt-BR");
                 Erro = $"Nenhum campo foi alterado na linha {candidato.Linha}. A planilha continua com {candidato.Valor.ToString("C", cultura)} e a Pluggy informa {compra.Amount.ToString("C", cultura)}. Confira a fatura e mude o valor ou outro campo divergente antes de salvar.";
@@ -309,7 +380,7 @@ public sealed class ImportarPluggyModel : PageModel
                 CartaoOriginal = candidato.Cartao, ParcelaOriginal = candidato.Parcela,
                 DescricaoOriginal = candidato.Descricao, Correcao.Compra, Valor = valor,
                 Data = Correcao.Data.Value, Correcao.Pessoa, Correcao.Cartao,
-                Correcao.FormaPgto, Correcao.Fonte
+                Correcao.FormaPgto, Correcao.Fonte, Correcao.Categoria
             };
             using var response = await api.PutAsJsonAsync($"{apiUrl}Compra/CorrigirRevisaoPluggy", request,
                 cancellationToken);
@@ -335,6 +406,63 @@ public sealed class ImportarPluggyModel : PageModel
         {
             Erro = "Não foi possível confirmar o resultado da correção. Atualize a conferência antes de tentar novamente; a planilha pode já ter sido alterada.";
             await CarregarAsync(cancellationToken);
+            return Page();
+        }
+    }
+
+    public async Task<IActionResult> OnPostAjustarMaioresAsync(CancellationToken cancellationToken)
+    {
+        if (!TrySelection(out _, out var selectedPerson))
+        {
+            Erro = "Escolha uma pessoa e um cartão válidos.";
+            return Page();
+        }
+        await CarregarAsync(cancellationToken);
+        if (!ConferenciaDisponivel)
+        {
+            Erro ??= "Não foi possível conferir a planilha. Nenhum valor foi alterado.";
+            return Page();
+        }
+        var ajustes = AjustesMaiores.Select(item => new
+        {
+            item.Candidato.Linha, item.Candidato.IdLancamento,
+            DataOriginal = item.Candidato.Data, ValorOriginal = item.Candidato.Valor,
+            PessoaOriginal = item.Candidato.Pessoa, CartaoOriginal = item.Candidato.Cartao,
+            ParcelaOriginal = item.Candidato.Parcela, DescricaoOriginal = item.Candidato.Descricao,
+            ValorPluggy = item.Compra.Amount
+        }).ToList();
+        if (ajustes.Count == 0)
+        {
+            Aviso = "Não há valores maiores com correspondência única para ajustar. Valores menores foram ignorados.";
+            return RedirectToPage(new { pessoa = selectedPerson, cartao = CartaoSelecionado });
+        }
+        try
+        {
+            using var api = _httpClientFactory.CreateClient();
+            var apiUrl = _configuration["UrlApi"] ?? throw new InvalidOperationException("API financeira não configurada.");
+            using var response = await api.PutAsJsonAsync($"{apiUrl}Compra/AjustarValoresMaioresPluggy",
+                new { Ajustes = ajustes }, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                Erro = response.StatusCode == System.Net.HttpStatusCode.NotFound
+                    ? "A API financeira ainda precisa ser atualizada. Nenhum valor foi alterado."
+                    : await response.Content.ReadAsStringAsync(cancellationToken);
+                return Page();
+            }
+            var resultado = await response.Content.ReadFromJsonAsync<ResultadoAjusteValores>(JsonOptions,
+                cancellationToken);
+            if (resultado is null) throw new JsonException("Resposta do ajuste inválida.");
+            if (resultado.ComprasAtualizadas > 0)
+                Aviso = $"Valores maiores corrigidos: {resultado.ComprasAtualizadas} compra(s), " +
+                    $"{resultado.ParcelasAtualizadas} parcela(s). Valores menores não foram alterados.";
+            if (resultado.ComprasParaRevisaoManual > 0)
+                AlertaImportacao = $"{resultado.ComprasParaRevisaoManual} compra(s) com série incompleta ou " +
+                    "parcelas de valores diferentes ficaram para revisão manual.";
+            return RedirectToPage(new { pessoa = selectedPerson, cartao = CartaoSelecionado });
+        }
+        catch (Exception)
+        {
+            Erro = "Não foi possível confirmar o ajuste. Atualize a conferência antes de tentar novamente; a planilha pode já ter sido alterada.";
             return Page();
         }
     }

@@ -428,6 +428,8 @@ public class ResumoModel : PageModel
             ModelState.AddModelError("NovaCompra.Fonte", "Informe a fonte.");
         if (NovaCompra.FormaPgto == "C" && string.IsNullOrWhiteSpace(NovaCompra.Cartao))
             ModelState.AddModelError("NovaCompra.Cartao", "Selecione o cartão.");
+        if (!string.IsNullOrWhiteSpace(NovaCompra.Categoria) && !PurchaseCategories.Options.Contains(NovaCompra.Categoria))
+            ModelState.AddModelError("NovaCompra.Categoria", "Selecione uma categoria válida.");
 
         if (!ModelState.IsValid)
         {
@@ -449,7 +451,8 @@ public class ResumoModel : PageModel
                 FormaPgto = NovaCompra.FormaPgto,
                 TotalParcelas = NovaCompra.TotalParcelas,
                 Fonte = NovaCompra.Fonte,
-                Cartao = NovaCompra.FormaPgto == "C" ? NovaCompra.Cartao : string.Empty
+                Cartao = NovaCompra.FormaPgto == "C" ? NovaCompra.Cartao : string.Empty,
+                Categoria = NovaCompra.Categoria
             };
 
             var json = JsonSerializer.Serialize(payload);

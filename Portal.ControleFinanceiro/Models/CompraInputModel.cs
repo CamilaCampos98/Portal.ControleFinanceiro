@@ -11,6 +11,7 @@ namespace Portal.ControleFinanceiro.Models
         public string FormaPgto { get; set; } = "C";
         public int TotalParcelas { get; set; } = 1;
         public string Fonte { get; set; } = "Salario";
+        public string Categoria { get; set; } = string.Empty;
         public string Cartao { get; set; }
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {

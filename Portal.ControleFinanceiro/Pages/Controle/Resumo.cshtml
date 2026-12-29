@@ -3,6 +3,7 @@
 @using System.Text.Json
 @using System.Globalization
 @using Microsoft.AspNetCore.Authorization
+@using Portal.ControleFinanceiro.Models
 @model ResumoModel
 @{
     Layout = "_HomeLayout";
@@ -398,7 +399,7 @@
                                         }
                                     }
 
-                                    <tr class="text-center" data-valor="@valor.ToString(CultureInfo.InvariantCulture)">
+                                    <tr class="text-center" data-valor="@valor.ToString(CultureInfo.InvariantCulture)" data-categoria="@(c.TryGetValue("Categoria", out var categoriaValor) ? categoriaValor?.ToString() : "")">
                                         <td data-label="ID">@c["IdLan"]</td>
                                         <td data-label="Data">@DateTime.Parse(c["Data"].ToString()).ToString("dd/MM/yyyy")</td>
                                         <td data-label="Compra" class="text-start">@c["Compra"]</td>
@@ -489,6 +490,12 @@
                               <div class="mb-3">
                                 <label class="form-label">Cartão</label>
                                 <input type="text" class="form-control" id="editCartao" name="Compra.Cartao" />
+                              </div>
+                              <div class="mb-3">
+                                <label class="form-label" for="editCategoria">Categoria</label>
+                                <select class="form-select" id="editCategoria" name="Compra.Categoria">
+                                    @foreach (var categoria in PurchaseCategories.Options) { <option value="@categoria">@categoria</option> }
+                                </select>
                               </div>
 
                               <div class="mb-3">
@@ -589,6 +596,14 @@
                                                     }
                                                 </datalist>
                                                 <span asp-validation-for="NovaCompra.Fonte" class="invalid-feedback d-block"></span>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label" asp-for="NovaCompra.Categoria">Categoria</label>
+                                                <select asp-for="NovaCompra.Categoria" class="form-select">
+                                                    <option value="">Sugerir pela descrição</option>
+                                                    @foreach (var categoria in PurchaseCategories.Options) { <option value="@categoria">@categoria</option> }
+                                                </select>
+                                                <span asp-validation-for="NovaCompra.Categoria" class="invalid-feedback d-block"></span>
                                             </div>
 
                                             <div class="col-12">
@@ -913,6 +928,7 @@
                 if (!periodoConfirmado) return;
                 const descricao = document.getElementById('NovaCompra_Descricao').value;
                 const fonte = document.getElementById('NovaCompra_Fonte').value;
+                const categoria = document.getElementById('NovaCompra_Categoria').value || 'Sugerida pela descrição';
                 const valorFormatado = Number(valor.value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
                 const pagamento = formaPgto.value === 'C' ? 'Crédito' : 'Débito';
                 const detalheCartao = formaPgto.value === 'C' ? ` · ${cartaoSelect.value}` : '';
@@ -924,6 +940,7 @@
                     <span>${formatarDataCompra(dataCompra.value)}</span>
                     <span>${pagamento}${escaparHtml(detalheCartao)}${detalheParcelas}</span>
                     <span>Fonte: ${escaparHtml(fonte)}</span>
+                    <span>Categoria: ${escaparHtml(categoria)}</span>
                     <span>Período: ${escaparHtml(periodoCalculado)}${faixaPeriodoCalculado ? ` · ${escaparHtml(faixaPeriodoCalculado)}` : ''}</span>`;
 
                 campos.classList.add('d-none');
@@ -1129,6 +1146,7 @@
                     pessoa: pessoa,
                     compra: row.children[2].textContent,
                     valor: Number.parseFloat(row.dataset.valor || '0'),
+                    categoria: row.dataset.categoria || 'Outros',
                     formaPgto: row.children[4].textContent,
                     cartao: row.children[5].textContent,
                     parcela: row.children[6].textContent,
@@ -1147,6 +1165,7 @@
             document.getElementById('editValor').value = dadosCompra.valor ?? '';
             document.getElementById('editFormaPgto').value = dadosCompra.formaPgto || '';
             document.getElementById('editCartao').value = dadosCompra.cartao || '';
+            document.getElementById('editCategoria').value = dadosCompra.categoria || 'Outros';
             document.getElementById('editParcela').value = dadosCompra.parcela || '';
 
             // Tratamento da data

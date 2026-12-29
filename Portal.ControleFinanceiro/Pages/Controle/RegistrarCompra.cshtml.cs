@@ -195,6 +195,8 @@ namespace Portal.ControleFinanceiro.Pages.Controle
                 if (Input.Data == default) ModelState.AddModelError("Input.Data", "Informe a data.");
                 if (string.IsNullOrWhiteSpace(Input.Fonte)) ModelState.AddModelError("Input.Fonte", "Informe a fonte.");
                 if (Input.TotalParcelas < 1) ModelState.AddModelError("Input.TotalParcelas", "Informe pelo menos uma parcela.");
+                if (!string.IsNullOrWhiteSpace(Input.Categoria) && !PurchaseCategories.Options.Contains(Input.Categoria))
+                    ModelState.AddModelError("Input.Categoria", "Selecione uma categoria válida.");
                 if (Input.FormaPgto == "C" && string.IsNullOrWhiteSpace(Input.Cartao)) ModelState.AddModelError("Input.Cartao", "Selecione o cartão.");
 
                 if (!ModelState.IsValid)
@@ -218,7 +220,8 @@ namespace Portal.ControleFinanceiro.Pages.Controle
                         FormaPgto = Input.FormaPgto,
                         TotalParcelas = Input.TotalParcelas,
                         Fonte = Input.Fonte,
-                        Cartao = Input.Cartao
+                        Cartao = Input.Cartao,
+                        Categoria = Input.Categoria
                     };
 
                     var json = JsonSerializer.Serialize(compra);
