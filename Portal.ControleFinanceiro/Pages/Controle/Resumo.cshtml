@@ -84,7 +84,10 @@
         <div class="row g-3 align-items-end">
             <div class="col-sm-12 col-md-4">
                 <label class="form-label">Pessoa</label>
-                <input asp-for="Filtro.Pessoa" id="filtroPessoa" class="form-control" />
+                <select asp-for="Filtro.Pessoa" id="filtroPessoa" class="form-select" data-registered-person>
+                    <option value="">Selecione a pessoa</option>
+                    @if (!string.IsNullOrWhiteSpace(Model.Filtro?.Pessoa)) { <option value="@Model.Filtro.Pessoa">@Model.Filtro.Pessoa</option> }
+                </select>
             </div>
             <div class="col-sm-6 col-md-4">
                 <label class="form-label">Período</label>
@@ -470,7 +473,9 @@
 
                               <div class="mb-3">
                                 <label class="form-label">Pessoa</label>
-                                <input type="text" class="form-control" id="editPessoa" name="Compra.Pessoa" required />
+                                <select class="form-select" id="editPessoa" name="Compra.Pessoa" data-registered-person required>
+                                    <option value="">Selecione a pessoa</option>
+                                </select>
                               </div>
                               <div class="mb-3">
                                 <label class="form-label">Compra</label>

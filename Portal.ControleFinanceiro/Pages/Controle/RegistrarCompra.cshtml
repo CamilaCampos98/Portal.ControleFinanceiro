@@ -37,7 +37,10 @@
                 <div class="row g-3 purchase-fields">
                     <div class="col-md-6">
                         <label class="form-label">Pessoa <span class="required-mark">*</span></label>
-                        <input asp-for="Input.Pessoa" class="form-control" placeholder="Ex.: Camila ou Diego" required />
+                        <select asp-for="Input.Pessoa" class="form-select" data-registered-person required>
+                            <option value="">Selecione a pessoa</option>
+                            @if (!string.IsNullOrWhiteSpace(Model.Input.Pessoa)) { <option value="@Model.Input.Pessoa">@Model.Input.Pessoa</option> }
+                        </select>
                         <span asp-validation-for="Input.Pessoa" class="invalid-feedback d-block"></span>
                     </div>
                     <div class="col-md-6">
@@ -151,11 +154,10 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">Pessoa</label>
-                        <input type="text"
-                               name="PessoaImportacao"
-                               class="form-control"
-                               placeholder="Ex: Camila ou Diego"
-                               required />
+                        <select name="PessoaImportacao" class="form-select" data-registered-person required>
+                            <option value="">Selecione a pessoa</option>
+                            @if (!string.IsNullOrWhiteSpace(Model.PessoaImportacao)) { <option value="@Model.PessoaImportacao" selected>@Model.PessoaImportacao</option> }
+                        </select>
                     </div>
 
                     <div class="mb-3">
@@ -411,7 +413,7 @@
                 return;
 
             const pessoa =
-                document.querySelector('input[name="PessoaImportacao"]').value
+                document.querySelector('[name="PessoaImportacao"]').value
                     .trim()
                     .toLowerCase();
 

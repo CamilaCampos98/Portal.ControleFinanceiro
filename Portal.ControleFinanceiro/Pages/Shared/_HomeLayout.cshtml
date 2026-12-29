@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="~/css/dark-theme.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/Portal.ControleFinanceiro.styles.css" asp-append-version="true" />
 </head>
-<body class="home-app-body">
+<body class="home-app-body" data-registered-people-url="@Url.Page("/Controle/PessoasCadastradas")">
     <div class="home-app-shell">
         <aside class="home-sidebar" aria-label="Navegação principal">
             <a class="home-brand" asp-page="/Index" aria-label="Ir para a página inicial">
@@ -68,6 +68,7 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/people-select.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

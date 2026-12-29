@@ -33,7 +33,10 @@
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">Pessoa <span class="required-mark">*</span></label>
-                    <input asp-for="Input.Pessoa" class="form-control" placeholder="Ex.: Camila ou Diego" required />
+                    <select asp-for="Input.Pessoa" class="form-select" data-registered-person required>
+                        <option value="">Selecione a pessoa</option>
+                        @if (!string.IsNullOrWhiteSpace(Model.Input.Pessoa)) { <option value="@Model.Input.Pessoa">@Model.Input.Pessoa</option> }
+                    </select>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">Mês/Ano do Resumo <span class="required-mark">*</span></label>
