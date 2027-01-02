@@ -35,6 +35,9 @@ public sealed class ImportarPluggyModel : PageModel
     [BindProperty] public List<string> Selecionados { get; set; } = new();
     [BindProperty] public Dictionary<string, string> Categorias { get; set; } = new();
     [BindProperty] public CorrecaoInput Correcao { get; set; } = new();
+    [BindProperty] public string MesVencimentoConferencia { get; set; } = "";
+    [BindProperty] public string TextoFaturaConferencia { get; set; } = "";
+    public PluggyStatementComparison.ComparisonResult? ComparacaoFatura { get; private set; }
     [TempData] public string? Aviso { get; set; }
     [TempData] public string? AlertaImportacao { get; set; }
     public string? Erro { get; private set; }
@@ -151,6 +154,36 @@ public sealed class ImportarPluggyModel : PageModel
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
         await CarregarAsync(cancellationToken);
+    }
+
+    public async Task<IActionResult> OnPostConferirFaturaAsync(CancellationToken cancellationToken)
+    {
+        if (!TrySelection(out var source, out var person) ||
+            !DateTime.TryParseExact(MesVencimentoConferencia + "-01", "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var dueMonth) ||
+            string.IsNullOrWhiteSpace(TextoFaturaConferencia) || TextoFaturaConferencia.Length > 100_000)
+        {
+            Erro = "Selecione pessoa, cartão e mês de vencimento e cole os lançamentos da fatura (até 100 mil caracteres).";
+            await CarregarAsync(cancellationToken);
+            return Page();
+        }
+
+        try
+        {
+            var transactions = await _pluggy.ReadTransactionsAsync(source, cancellationToken);
+            ComparacaoFatura = PluggyStatementComparison.Compare(TextoFaturaConferencia, dueMonth,
+                person, transactions, source == PluggyCardSource.Itau);
+            if (ComparacaoFatura.Rows.Count == 0)
+                Erro = "Nenhuma compra desta pessoa foi reconhecida no texto colado. Confira o formato e o cartão.";
+        }
+        catch (Exception)
+        {
+            Erro = "Não foi possível consultar as transações históricas na Pluggy. Nenhum dado foi importado.";
+        }
+        var comparisonError = Erro;
+        await CarregarAsync(cancellationToken);
+        Erro = comparisonError ?? Erro;
+        return Page();
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)

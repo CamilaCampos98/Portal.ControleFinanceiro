@@ -35,6 +35,51 @@
             <div class="col-sm-4 col-lg-3"><button class="btn btn-outline-primary w-100" type="submit">Ver conferência</button></div>
         </div>
     </form>
+    <section class="card card-body mb-4" aria-labelledby="conferirFaturaEmitidaTitulo">
+        <h2 class="h5" id="conferirFaturaEmitidaTitulo">Comparar fatura emitida com a Pluggy</h2>
+        <p class="text-muted small">Para faturas já emitidas, inclusive compras que a Pluggy marcou como POSTED. Esta comparação não importa nem altera lançamentos.</p>
+        <form method="post" asp-page-handler="ConferirFatura" data-loading-message="Comparando a fatura com a Pluggy...">
+            <input type="hidden" name="Pessoa" value="@Model.PessoaSelecionada" />
+            <input type="hidden" name="Cartao" value="@Model.CartaoSelecionado" />
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="mesVencimentoConferencia">Mês de vencimento da fatura</label>
+                    <input id="mesVencimentoConferencia" name="MesVencimentoConferencia" type="month" class="form-control" value="@Model.MesVencimentoConferencia" required />
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="textoFaturaConferencia">Lançamentos copiados da fatura</label>
+                    <textarea id="textoFaturaConferencia" name="TextoFaturaConferencia" class="form-control" rows="5" maxlength="100000" required>@Model.TextoFaturaConferencia</textarea>
+                </div>
+                <div class="col-12"><button class="btn btn-outline-primary" type="submit">Comparar com a Pluggy</button></div>
+            </div>
+        </form>
+        @if (Model.ComparacaoFatura is { } comparacao)
+        {
+            <div class="mt-4" role="status">
+                <strong>@comparacao.Rows.Count compra(s) analisada(s):</strong>
+                @comparacao.Found encontrada(s) · @comparacao.Review para revisar · @comparacao.Missing não localizada(s).
+                <small class="d-block text-muted">@comparacao.PaymentsIgnored pagamento(s)/crédito(s) ignorado(s); @comparacao.OtherPersonIgnored lançamento(s) de outra pessoa ignorado(s). “Não localizada” significa apenas que não veio nas transações consultadas; confira o cartão e a fatura antes de concluir que falta na Pluggy.</small>
+            </div>
+            <div class="table-responsive mt-3">
+                <table class="table table-sm table-striped align-middle">
+                    <thead><tr><th>Data na fatura</th><th>Compra</th><th>Parcela</th><th>Valor</th><th>Comparação</th><th>Transação Pluggy</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in comparacao.Rows)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@row.Invoice.PurchaseDate.ToString("dd/MM/yyyy", br)</td>
+                            <td>@row.Invoice.Description</td>
+                            <td class="text-nowrap">@row.Invoice.InstallmentNumber/@row.Invoice.TotalInstallments</td>
+                            <td class="text-nowrap">@row.Invoice.Amount.ToString("C", br)</td>
+                            <td><span class="badge @(row.Status == "Encontrada" ? "bg-success" : row.Status == "Revisar" ? "bg-warning text-dark" : "bg-secondary")">@(row.Status == "NaoLocalizada" ? "Não localizada" : row.Status)</span><small class="d-block text-muted">@row.Detail</small></td>
+                            <td>@if (row.Pluggy is { } pluggy) { <span>@pluggy.Description · @pluggy.Amount.ToString("C", br) · @pluggy.Status</span> }</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
     @if (!Model.SelecaoValida)
     {
         <div class="alert alert-warning">Escolha uma pessoa e um cartão válidos.</div>

@@ -112,6 +112,26 @@ Equal<string?>(null, PluggyCardService.FindOpenBillMonth(
     [billCandidate with { Status = "POSTED" }], new DateTime(2026, 11, 6)),
     "fatura fechada não pode ser tratada como aberta");
 
+var issuedBill = PluggyStatementComparison.Compare(
+    "30 dez. casa nova pizzariabarueribr R$ 51,99\n" +
+    "28 nov. ri happy brinquedososascobr R$ 59,99\nparcela 2 de 3\n" +
+    "15 dez. pagamento com saldo -R$ 6.763,22\n" +
+    "31 dez. vitor de lima araujojandirabr adicional R$ 4,20\nparcela 1 de 2",
+    new DateTime(2027, 1, 1), "Camila",
+    [new PluggyCardTransaction("pizza", new DateTime(2026, 12, 30), "Casa Nova Pizza", 51.99m,
+        "8930", 1, 1, "2027-01", null, Status: "POSTED"),
+     new PluggyCardTransaction("ri-happy", new DateTime(2027, 1, 6), "RI HAPPY BRINQUEDO02/03",
+        59.99m, "6235", 2, 3, "2027-01", new DateTime(2026, 11, 28), Status: "POSTED")]);
+Equal(2, issuedBill.Rows.Count, "fatura emitida inclui só compras da Camila");
+Equal(2, issuedBill.Found, "transações POSTED também entram na comparação histórica");
+Equal(1, issuedBill.PaymentsIgnored, "pagamento da fatura não vira compra");
+Equal(1, issuedBill.OtherPersonIgnored, "compra adicional fica fora da conferência da Camila");
+var differentBill = PluggyStatementComparison.Compare("30 dez. casa nova pizza R$ 51,99",
+    new DateTime(2027, 1, 1), "Camila",
+    [new PluggyCardTransaction("other-bill", new DateTime(2026, 12, 30), "Casa Nova Pizza",
+        51.99m, "8930", 1, 1, "2027-02", null, Status: "POSTED")]);
+Equal(1, differentBill.Review, "mês da fatura diferente pede revisão em vez de confirmar");
+
 var bradescoApi = new ConferenciaHandler(allExisting: true);
 var bradescoPage = new ImportarPluggyModel(service, configuration, new ApiClientFactory(bradescoApi))
 { Origem = "bradesco-diego" };
